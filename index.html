@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Voice Agent</title>
+</head>
+<body>
+  <button id="startBtn">Start Conversation</button>
+  <script>
+    document.getElementById("startBtn").onclick = async () => {
+      const response = await fetch("/session");
+      const { client_secret } = await response.json();
+
+      const pc = new RTCPeerConnection();
+      const audioEl = document.createElement("audio");
+      audioEl.autoplay = true;
+      document.body.appendChild(audioEl);
+
+      pc.ontrack = (event) => {
+        audioEl.srcObject = event.streams[0];
+      };
+
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      stream.getTracks().forEach(track => pc.addTrack(track, stream));
+
+      const offer = await pc.createOffer();
+      await pc.setLocalDescription(offer);
+
+      const sdpResponse = await fetch(`https://api.openai.com/v1/realtime?model=gpt-4o-realtime-preview`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${client_secret}`,
+          "Content-Type": "application/sdp"
+        },
+        body: offer.sdp
+      });
+
+      const answerSDP = await sdpResponse.text();
+      await pc.setRemoteDescription({ type: "answer", sdp: answerSDP });
+    };
+  </script>
+</body>
+</html>
